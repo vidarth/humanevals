@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EvalPlugin</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="container">
+    <h1>EvalPlugin</h1>
+    <p class="subtitle">Enter a URL to open with side panel</p>
+    
+    <div class="input-group">
+      <input 
+        type="url" 
+        id="urlInput" 
+        placeholder="https://example.com"
+        autocomplete="off"
+      >
+      <button id="openBtn">Open</button>
+    </div>
+    
+    <p id="errorMsg" class="error hidden"></p>
+  </div>
+  
+  <script src="popup.js"></script>
+</body>
+</html>
