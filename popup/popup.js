@@ -45,11 +45,17 @@ document.addEventListener('DOMContentLoaded', () => {
       // Get current window first
       const currentWindow = await chrome.windows.getCurrent();
       
-      // Open side panel FIRST (while we still have user gesture context)
-      await chrome.sidePanel.open({ windowId: currentWindow.id });
+      // Store the URL to open (for the background script to handle)
+      await chrome.storage.local.set({ pendingUrl: finalUrl });
       
-      // Now create tab (popup may close after this, but side panel is already open)
-      await chrome.tabs.create({ url: finalUrl });
+      // Create tab first (this is fast)
+      const tabPromise = chrome.tabs.create({ url: finalUrl });
+      
+      // Open side panel (while we still have user gesture context)
+      const panelPromise = chrome.sidePanel.open({ windowId: currentWindow.id });
+      
+      // Wait for both
+      await Promise.all([tabPromise, panelPromise]);
       
       // Close popup
       window.close();

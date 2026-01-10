@@ -6,7 +6,8 @@
   "permissions": [
     "activeTab",
     "tabs",
-    "sidePanel"
+    "sidePanel",
+    "storage"
   ],
   "action": {
     "default_popup": "popup/popup.html",
