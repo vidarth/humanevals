@@ -13,17 +13,120 @@
     </header>
     
     <main>
-      <section class="info-section">
-        <h2>Current Page</h2>
-        <p id="pageTitle" class="page-info">Loading...</p>
-        <p id="pageUrl" class="page-url">Loading...</p>
+      <!-- ==========================================
+           VIEW 1: Create New Eval Flow
+           Step 1: Select dimensions
+           Step 2: Perform evaluation
+           ========================================== -->
+      <section class="create-eval-section hidden" id="createEvalSection">
+        <!-- Step 1: Dimension Selection -->
+        <div id="dimensionSelectStep">
+          <div class="section-header">
+            <h2>✨ Create New Eval</h2>
+          </div>
+          
+          <!-- Prompt Preview -->
+          <div class="prompt-preview-card" id="newEvalPromptPreview">
+            <div class="preview-label">Prompt to evaluate:</div>
+            <p class="preview-text" id="newEvalPromptText">Loading...</p>
+          </div>
+          
+          <div class="step-instruction">
+            <span class="step-number">1</span>
+            <span>Select what dimensions to evaluate</span>
+          </div>
+          
+          <div class="dimension-checklist" id="dimensionChecklist">
+            <!-- Populated by JS -->
+          </div>
+          
+          <div class="owner-input-section">
+            <label for="newEvalOwnerName">Your Name (Prompt Owner)</label>
+            <input type="text" id="newEvalOwnerName" placeholder="Enter your name...">
+          </div>
+          
+          <div class="action-footer">
+            <button class="btn-secondary" id="cancelCreateEvalBtn">Cancel</button>
+            <button class="btn-primary" id="proceedToEvalBtn" disabled>Continue to Evaluation →</button>
+          </div>
+        </div>
+        
+        <!-- Step 2: Inline Evaluation (shown after dimension selection) -->
+        <div id="inlineEvalStep" class="hidden">
+          <!-- Content will be rendered by evaluator -->
+        </div>
       </section>
       
-      <section class="placeholder-section">
-        <div class="placeholder-icon">🚀</div>
-        <h2>Ready for Action</h2>
-        <p>This side panel is ready for your future functionality.</p>
-        <p class="hint">Add your evaluation tools, notes, or analysis features here.</p>
+      <!-- ==========================================
+           VIEW 2: Evaluate Existing Prompts
+           ========================================== -->
+      <section class="evaluate-existing-section hidden" id="evaluateExistingSection">
+        <div class="section-header">
+          <h2>📝 Evaluate Existing Prompts</h2>
+          <span class="badge" id="allPromptsCountBadge">0</span>
+        </div>
+        <div class="prompts-list" id="allPromptsList">
+          <p class="placeholder-text">No prompts available yet.</p>
+        </div>
+      </section>
+      
+      <!-- ==========================================
+           VIEW 3: My Prompts (with aggregated results)
+           ========================================== -->
+      <section class="my-prompts-section hidden" id="myPromptsSection">
+        <div class="section-header">
+          <h2>📊 My Prompts</h2>
+          <span class="badge" id="myPromptsCountBadge">0</span>
+        </div>
+        
+        <div class="user-identity-bar" id="userIdentityBar">
+          <span>Showing prompts for:</span>
+          <input type="text" id="currentUserName" placeholder="Enter your name to filter...">
+          <button class="btn-small btn-primary" id="filterMyPromptsBtn">Filter</button>
+        </div>
+        
+        <div class="prompts-list" id="myPromptsList">
+          <p class="placeholder-text">Enter your name above to see your prompts.</p>
+        </div>
+      </section>
+      
+      <!-- ==========================================
+           VIEW 4: Evaluate a Specific Prompt
+           ========================================== -->
+      <section class="evaluate-prompt-section hidden" id="evaluatePromptSection">
+        <!-- Header with back button -->
+        <div class="section-header">
+          <button class="back-btn" id="backToListBtn">← Back</button>
+          <h2>Evaluate Prompt</h2>
+        </div>
+        
+        <!-- Prompt details -->
+        <div class="prompt-detail-card" id="promptDetailCard">
+          <!-- Populated by JS -->
+        </div>
+        
+        <!-- Evaluation form -->
+        <div id="evaluationFormContainer">
+          <!-- Populated by evaluator -->
+        </div>
+      </section>
+      
+      <!-- ==========================================
+           VIEW 5: Prompt Results (Aggregated)
+           ========================================== -->
+      <section class="prompt-results-section hidden" id="promptResultsSection">
+        <div class="section-header">
+          <button class="back-btn" id="backToMyPromptsBtn">← Back</button>
+          <h2>Evaluation Results</h2>
+        </div>
+        
+        <div class="prompt-detail-card" id="resultsPromptDetail">
+          <!-- Populated by JS -->
+        </div>
+        
+        <div class="aggregated-results" id="aggregatedResults">
+          <!-- Populated by JS -->
+        </div>
       </section>
     </main>
     
@@ -32,6 +135,8 @@
     </footer>
   </div>
   
+  <!-- Load eval modules -->
+  <script src="../evals/registry.js"></script>
   <script src="sidepanel.js"></script>
 </body>
 </html>

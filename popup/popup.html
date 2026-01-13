@@ -8,19 +8,46 @@
 </head>
 <body>
   <div class="container">
-    <h1>EvalPlugin</h1>
-    <p class="subtitle">Enter a URL to open with side panel</p>
-    
-    <div class="input-group">
-      <input 
-        type="url" 
-        id="urlInput" 
-        placeholder="https://example.com"
-        autocomplete="off"
-      >
-      <button id="openBtn">Open</button>
+    <div class="header">
+      <h1>🔍 EvalPlugin</h1>
+      <p class="subtitle">Evaluate M365 Copilot responses</p>
     </div>
     
+    <!-- Option 1: Create New Eval -->
+    <div class="option-card" id="createEvalCard">
+      <div class="option-header">
+        <span class="option-icon">✨</span>
+        <span class="option-title">Create New Eval</span>
+      </div>
+      <div class="option-content">
+        <textarea 
+          id="linkInput" 
+          placeholder="Paste a URL or M365 Copilot conversation..."
+          rows="3"
+        ></textarea>
+        <button id="createEvalBtn" class="btn-primary">Create Eval →</button>
+      </div>
+    </div>
+    
+    <!-- Option 2: Evaluate Existing -->
+    <div class="option-card clickable" id="evaluateExistingCard">
+      <div class="option-header">
+        <span class="option-icon">📝</span>
+        <span class="option-title">Evaluate Existing Prompts</span>
+      </div>
+      <p class="option-description">Score prompts submitted by the team</p>
+    </div>
+    
+    <!-- Option 3: My Prompts -->
+    <div class="option-card clickable" id="myPromptsCard">
+      <div class="option-header">
+        <span class="option-icon">📊</span>
+        <span class="option-title">My Prompts</span>
+      </div>
+      <p class="option-description">View your prompts and aggregated results</p>
+    </div>
+    
+    <p id="statusMsg" class="status hidden"></p>
     <p id="errorMsg" class="error hidden"></p>
   </div>
   
