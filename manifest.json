@@ -2,13 +2,28 @@
   "manifest_version": 3,
   "name": "EvalPlugin",
   "version": "1.0.0",
-  "description": "Open links with a side panel for evaluation",
+  "description": "Evaluate M365 Copilot responses with Power Platform storage",
   "permissions": [
     "activeTab",
     "tabs",
     "sidePanel",
-    "storage"
+    "storage",
+    "identity"
   ],
+  "host_permissions": [
+    "https://*.dynamics.com/*",
+    "https://*.crm.dynamics.com/*",
+    "https://login.microsoftonline.com/*"
+  ],
+  "oauth2": {
+    "client_id": "YOUR_AZURE_AD_CLIENT_ID",
+    "scopes": [
+      "openid",
+      "profile", 
+      "email",
+      "offline_access"
+    ]
+  },
   "action": {
     "default_popup": "popup/popup.html",
     "default_title": "EvalPlugin",

@@ -1,6 +1,7 @@
 /**
  * Side Panel script for EvalPlugin
  * Handles 3 main flows: Create Eval, Evaluate Existing, My Prompts
+ * Uses Power Platform / Dataverse for persistent storage
  */
 
 // State management
@@ -11,11 +12,13 @@ const AppState = {
   currentPromptId: null,
   currentUserName: '',
   evaluationScores: {},
-  evaluationComments: {}
+  evaluationComments: {},
+  isAuthenticated: false,
+  isLoading: false
 };
 
 document.addEventListener('DOMContentLoaded', () => {
-  loadInitialView();
+  initializeApp();
   
   // Listen for storage changes from popup
   chrome.storage.onChanged.addListener((changes, areaName) => {
@@ -35,9 +38,117 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 /**
+ * Initialize the app - check auth status and load UI
+ */
+async function initializeApp() {
+  showLoading(true, 'Initializing...');
+  
+  try {
+    // Check if user is already authenticated
+    const isAuth = await AuthService.isAuthenticated();
+    AppState.isAuthenticated = isAuth;
+    
+    if (isAuth) {
+      const user = AuthService.getCurrentUser();
+      updateAuthUI(true, user);
+      await loadInitialView();
+    } else {
+      updateAuthUI(false);
+      showAuthRequired(true);
+    }
+  } catch (error) {
+    console.error('Error initializing app:', error);
+    updateAuthUI(false);
+    showAuthRequired(true);
+  } finally {
+    showLoading(false);
+  }
+}
+
+/**
+ * Update auth UI elements
+ */
+function updateAuthUI(isAuthenticated, user = null) {
+  const signInBtn = document.getElementById('signInBtn');
+  const userInfo = document.getElementById('userInfo');
+  const userName = document.getElementById('userName');
+  
+  if (isAuthenticated && user) {
+    signInBtn?.classList.add('hidden');
+    userInfo?.classList.remove('hidden');
+    if (userName) userName.textContent = user.name || user.email || 'User';
+    AppState.currentUserName = user.name || user.email || '';
+  } else {
+    signInBtn?.classList.remove('hidden');
+    userInfo?.classList.add('hidden');
+  }
+}
+
+/**
+ * Show/hide loading overlay
+ */
+function showLoading(show, text = 'Loading...') {
+  const overlay = document.getElementById('loadingOverlay');
+  const loadingText = overlay?.querySelector('.loading-text');
+  
+  if (overlay) {
+    overlay.classList.toggle('hidden', !show);
+    if (loadingText) loadingText.textContent = text;
+  }
+  AppState.isLoading = show;
+}
+
+/**
+ * Show/hide auth required screen
+ */
+function showAuthRequired(show) {
+  const authRequired = document.getElementById('authRequired');
+  authRequired?.classList.toggle('hidden', !show);
+}
+
+/**
+ * Handle sign in button click
+ */
+async function handleSignIn() {
+  showLoading(true, 'Signing in...');
+  
+  try {
+    const user = await AuthService.signIn();
+    AppState.isAuthenticated = true;
+    updateAuthUI(true, user);
+    showAuthRequired(false);
+    await loadInitialView();
+  } catch (error) {
+    console.error('Sign in failed:', error);
+    alert('Sign in failed: ' + error.message);
+  } finally {
+    showLoading(false);
+  }
+}
+
+/**
+ * Handle sign out button click
+ */
+async function handleSignOut() {
+  try {
+    await AuthService.signOut();
+    AppState.isAuthenticated = false;
+    updateAuthUI(false);
+    showAuthRequired(true);
+  } catch (error) {
+    console.error('Sign out failed:', error);
+  }
+}
+
+/**
  * Setup all event listeners
  */
 function setupEventListeners() {
+  // Auth buttons
+  document.getElementById('signInBtn')?.addEventListener('click', handleSignIn);
+  document.getElementById('signOutBtn')?.addEventListener('click', handleSignOut);
+  document.getElementById('authRequiredSignInBtn')?.addEventListener('click', handleSignIn);
+  
   // Create Eval flow
   document.getElementById('cancelCreateEvalBtn')?.addEventListener('click', () => {
     switchView('evaluate_existing');
@@ -65,10 +176,13 @@ function setupEventListeners() {
  * Load initial view based on storage state
  */
 async function loadInitialView() {
+  if (!AppState.isAuthenticated) {
+    showAuthRequired(true);
+    return;
+  }
+  
   try {
-    const result = await chrome.storage.local.get(['viewMode', 'parsedData', 'lastUserName']);
-    
-    AppState.currentUserName = result.lastUserName || '';
+    const result = await chrome.storage.local.get(['viewMode', 'parsedData']);
     
     console.log('[EvalPlugin] loadInitialView - viewMode:', result.viewMode, 'parsedData:', !!result.parsedData);
     
@@ -437,28 +551,16 @@ async function submitNewEval() {
     if (!proceed) return;
   }
   
+  showLoading(true, 'Saving evaluation...');
+  
   try {
-    const promptId = 'prompt_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
-    const evalId = 'eval_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
-    const now = new Date().toISOString();
-    
     // Build the embedded template (dimensions selected)
     const embeddedTemplate = Array.from(AppState.selectedDimensions).map(id => 
       window.EvalRegistry.cloneDimension(id)
     ).filter(Boolean);
     
-    // Build the evaluation record
-    const evaluation = {
-      id: evalId,
-      evaluator: AppState.currentUserName,
-      scores: { ...AppState.evaluationScores },
-      comments: { ...AppState.evaluationComments },
-      created_at: now
-    };
-    
-    // Build the prompt record with embedded template and first eval
-    const promptRecord = {
-      id: promptId,
+    // Prepare prompt data
+    const promptData = {
       owner: AppState.currentUserName,
       prompt_text: AppState.parsedData?.prompt_text || '',
       prompt_title: AppState.parsedData?.prompt_title || null,
@@ -467,20 +569,23 @@ async function submitNewEval() {
       metadata: AppState.parsedData?.metadata || {},
       template: {
         dimensions: embeddedTemplate
-      },
-      evaluations: [evaluation],
-      created_at: now
+      }
     };
     
-    // Save to storage
-    const result = await chrome.storage.local.get(['promptsDatabase']);
-    const database = result.promptsDatabase || [];
-    database.push(promptRecord);
+    // Prepare evaluation data
+    const evaluationData = {
+      evaluator: AppState.currentUserName,
+      scores: { ...AppState.evaluationScores },
+      comments: { ...AppState.evaluationComments }
+    };
     
-    await chrome.storage.local.set({ 
-      promptsDatabase: database,
-      lastUserName: AppState.currentUserName
-    });
+    // Prepare citations if available
+    const citations = AppState.parsedData?.citations || [];
+    
+    // Save to Power Platform via DataService
+    await DataService.createPromptWithEvaluation(promptData, promptData.template, evaluationData, citations);
+    
+    showLoading(false);
     
     // Show inline success message
     showSuccessMessage('Evaluation submitted successfully!', () => {
@@ -488,6 +593,7 @@ async function submitNewEval() {
     });
     
   } catch (error) {
+    showLoading(false);
     console.error('Error submitting evaluation:', error);
     alert('Failed to submit: ' + error.message);
   }
@@ -498,9 +604,10 @@ async function submitNewEval() {
 // ==========================================
 
 async function loadAllPromptsList() {
+  showLoading(true, 'Loading prompts...');
+  
   try {
-    const result = await chrome.storage.local.get(['promptsDatabase']);
-    const database = result.promptsDatabase || [];
+    const database = await DataService.getAllPrompts();
     
     const countBadge = document.getElementById('allPromptsCountBadge');
     const listContainer = document.getElementById('allPromptsList');
@@ -509,6 +616,7 @@ async function loadAllPromptsList() {
     
     if (database.length === 0) {
       listContainer.innerHTML = '<p class="placeholder-text">No prompts available yet. Create one from the popup!</p>';
+      showLoading(false);
       return;
     }
     
@@ -544,22 +652,26 @@ async function loadAllPromptsList() {
     
   } catch (error) {
     console.error('Error loading prompts:', error);
+    document.getElementById('allPromptsList').innerHTML = 
+      '<p class="error-text">Failed to load prompts. Please try again.</p>';
+  } finally {
+    showLoading(false);
   }
 }
 
 async function openEvaluatePrompt(promptId) {
+  showLoading(true, 'Loading prompt...');
+  
   try {
-    const result = await chrome.storage.local.get(['promptsDatabase', 'lastUserName']);
-    const database = result.promptsDatabase || [];
-    const prompt = database.find(p => p.id === promptId);
+    const prompt = await DataService.getPromptById(promptId);
     
     if (!prompt) {
       alert('Prompt not found');
+      showLoading(false);
       return;
     }
     
     AppState.currentPromptId = promptId;
-    AppState.currentUserName = result.lastUserName || '';
     
     switchView('evaluate_prompt');
     
@@ -596,6 +708,9 @@ async function openEvaluatePrompt(promptId) {
     
   } catch (error) {
     console.error('Error opening prompt:', error);
+    alert('Failed to load prompt: ' + error.message);
+  } finally {
+    showLoading(false);
   }
 }
 
@@ -673,41 +788,24 @@ async function submitExistingEval(promptId) {
     if (!proceed) return;
   }
   
+  showLoading(true, 'Submitting evaluation...');
+  
   try {
-    const evalId = 'eval_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
-    const now = new Date().toISOString();
-    
-    const evaluation = {
-      id: evalId,
+    const evaluationData = {
       evaluator: evaluatorName,
       scores: { ...AppState.evaluationScores },
-      comments: { ...AppState.evaluationComments },
-      created_at: now
+      comments: { ...AppState.evaluationComments }
     };
     
-    // Update the prompt in database
-    const result = await chrome.storage.local.get(['promptsDatabase']);
-    const database = result.promptsDatabase || [];
-    const promptIdx = database.findIndex(p => p.id === promptId);
+    // Submit via DataService
+    await DataService.submitEvaluation(promptId, evaluationData);
     
-    if (promptIdx >= 0) {
-      if (!database[promptIdx].evaluations) {
-        database[promptIdx].evaluations = [];
-      }
-      database[promptIdx].evaluations.push(evaluation);
-      
-      await chrome.storage.local.set({ 
-        promptsDatabase: database,
-        lastUserName: evaluatorName
-      });
-      
-      alert('Evaluation submitted successfully!');
-      switchView('evaluate_existing');
-    } else {
-      throw new Error('Prompt not found');
-    }
+    showLoading(false);
+    alert('Evaluation submitted successfully!');
+    switchView('evaluate_existing');
     
   } catch (error) {
+    showLoading(false);
     console.error('Error submitting evaluation:', error);
     alert('Failed to submit: ' + error.message);
   }
@@ -737,16 +835,11 @@ async function filterMyPrompts() {
   }
   
   AppState.currentUserName = userName;
-  await chrome.storage.local.set({ lastUserName: userName });
+  
+  showLoading(true, 'Loading your prompts...');
   
   try {
-    const result = await chrome.storage.local.get(['promptsDatabase']);
-    const database = result.promptsDatabase || [];
-    
-    // Filter by owner name (case-insensitive)
-    const myPrompts = database.filter(p => 
-      p.owner.toLowerCase() === userName.toLowerCase()
-    );
+    const myPrompts = await DataService.getPromptsByOwner(userName);
     
     const countBadge = document.getElementById('myPromptsCountBadge');
     const listContainer = document.getElementById('myPromptsList');
@@ -755,6 +848,7 @@ async function filterMyPrompts() {
     
     if (myPrompts.length === 0) {
       listContainer.innerHTML = '<p class="placeholder-text">No prompts found for this name.</p>';
+      showLoading(false);
       return;
     }
     
@@ -764,7 +858,7 @@ async function filterMyPrompts() {
     );
     
     listContainer.innerHTML = sorted.map(prompt => {
-      const stats = calculatePromptStats(prompt);
+      const stats = DataService.calculatePromptStats(prompt);
       return `
         <div class="my-prompt-card" data-prompt-id="${prompt.id}">
           <div class="my-prompt-header">
@@ -806,47 +900,22 @@ async function filterMyPrompts() {
     
   } catch (error) {
     console.error('Error filtering prompts:', error);
+    document.getElementById('myPromptsList').innerHTML = 
+      '<p class="error-text">Failed to load prompts. Please try again.</p>';
+  } finally {
+    showLoading(false);
   }
-}
-
-function calculatePromptStats(prompt) {
-  const evals = prompt.evaluations || [];
-  const dimensions = prompt.template?.dimensions || [];
-  
-  if (evals.length === 0) {
-    return { evalCount: 0, overallAvg: 0, dimensionCount: dimensions.length };
-  }
-  
-  // Calculate overall average across all scores
-  let totalScore = 0;
-  let scoreCount = 0;
-  
-  evals.forEach(ev => {
-    Object.values(ev.scores || {}).forEach(score => {
-      if (score !== null) {
-        totalScore += score;
-        scoreCount++;
-      }
-    });
-  });
-  
-  const overallAvg = scoreCount > 0 ? totalScore / scoreCount : 0;
-  
-  return {
-    evalCount: evals.length,
-    overallAvg,
-    dimensionCount: dimensions.length
-  };
 }
 
 async function openPromptResults(promptId) {
+  showLoading(true, 'Loading results...');
+  
   try {
-    const result = await chrome.storage.local.get(['promptsDatabase']);
-    const database = result.promptsDatabase || [];
-    const prompt = database.find(p => p.id === promptId);
+    const prompt = await DataService.getPromptById(promptId);
     
     if (!prompt) {
       alert('Prompt not found');
+      showLoading(false);
       return;
     }
     
@@ -866,6 +935,9 @@ async function openPromptResults(promptId) {
     
   } catch (error) {
     console.error('Error opening results:', error);
+    alert('Failed to load results: ' + error.message);
+  } finally {
+    showLoading(false);
   }
 }
 
